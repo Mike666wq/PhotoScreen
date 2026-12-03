@@ -2,6 +2,8 @@
 
 轻量、离线的双平台截图工具。支持 macOS 15.2+ Apple Silicon 与 Windows 11 x64。截图只在内存中编辑并复制到系统剪贴板，软件不保存截图历史或文件。
 
+[最新正式版](https://github.com/Mike666wq/PhotoScreen/releases/latest) · [安装与校验](#安装和卸载) · [构建与测试](#构建和测试)
+
 ## 使用
 
 启动后从菜单栏或系统托盘进入截图或设置。默认快捷键：Windows `Ctrl+Alt+A`；Mac `Control+Command+A`。在设置中可更换快捷键，并选择是否登录时启动。
@@ -23,16 +25,36 @@ Mac 首次截图需要在系统设置中允许屏幕录制；授权后如仍无�
 
 ## 安装和卸载
 
-从本仓库 Releases 下载对应平台文件及校验文件。Mac 打开 DMG，将 PhotoScreen 拖入“应用程序”；更新前先从菜单栏退出，删除应用前先在设置中关闭开机启动。Windows 运行 EXE 安装器，安装到当前用户目录，通过开始菜单启动或卸载；更新和卸载前先退出托盘程序。
+从同一个 [GitHub Release](https://github.com/Mike666wq/PhotoScreen/releases/latest) 下载对应平台的安装器和 `SHA256SUMS.txt`。
 
-首版没有商业签名：macOS 可能要求在“隐私与安全性”中允许打开；Windows SmartScreen 或 Smart App Control 可能提示或阻止未签名程序。
+| 平台 | 安装器 | SHA-256 校验命令（在下载目录运行） |
+| --- | --- | --- |
+| macOS 15.2+ Apple Silicon | `PhotoScreen-<版本>-macos-arm64.dmg` | `shasum -a 256 PhotoScreen-*-macos-arm64.dmg` |
+| Windows 11 x64 | `PhotoScreen-<版本>-windows-x64-setup.exe` | `Get-FileHash -Algorithm SHA256 -Path .\PhotoScreen-*-windows-x64-setup.exe`（PowerShell） |
 
-## GitHub Actions
+将命令输出与 `SHA256SUMS.txt` 中同名安装器的哈希比较，一致后再安装。
 
-所有构建和打包在 GitHub Actions 运行。提交到 `main`、提交 PR 或手动运行可获取保留 14 天的双平台 ZIP、EXE 和 DMG 试用包。推送 `vX.Y.Z` 标签，或手动运行工作流并填写 `release_tag`，两端构建 EXE/DMG 并**直接发布** Release。发布后仍需在 Mac 和 Windows 实机按下面的验收清单自测；未通过的部分按「未验证」记录，修复后发新版本。
+- **macOS**：打开 DMG，将 PhotoScreen 拖入“应用程序”。应用使用 ad-hoc 签名，首次运行可能需要在“隐私与安全性”中允许打开。更新前先从菜单栏退出，删除应用前先在设置中关闭开机启动。
+- **Windows**：运行未签名的 EXE 安装器。SmartScreen 或 Smart App Control 可能提示或阻止运行。程序安装到当前用户目录，通过开始菜单启动或卸载。更新和卸载前先退出托盘程序。
+
+## 构建和测试
+
+程序入口是 [`src/main.cpp`](src/main.cpp)，标注和几何逻辑在 [`src/core/`](src/core/)，系统截图实现在 [`src/platform/`](src/platform/)，自动测试在 [`tests/`](tests/)。项目通过 GitHub Actions 构建、测试和打包。
+
+- [`CMakeLists.txt`](CMakeLists.txt) 要求 CMake 3.24+、C++20 和 Qt 6.8+（Core、Gui、Widgets、Test）。CI 使用 Ninja 和 Qt 6.12.0，在 macOS 以 Xcode/SDK 构建 arm64（部署目标 macOS 15.2），在 Windows 以 MSVC 14.44 和 Windows SDK 构建 x64。Windows 安装器由 Inno Setup 6 打包。
+- [构建工作流](.github/workflows/build.yml) 用 CMake 配置 Release 并启用 `BUILD_TESTING`，执行 `cmake --build build --parallel 2`。准备好固定版测试字体后，在 `build/` 中运行 `ctest --output-on-failure --output-junit test-results.xml`。两端运行 `photoscreen_core`、`photoscreen_overlay` 和 `photoscreen_visual_report`，macOS 额外运行 `photoscreen_mac_image`。
+- 在 [Build and package](https://github.com/Mike666wq/PhotoScreen/actions/workflows/build.yml) 打开对应提交的运行记录，下载 `Regression-macos-arm64` 或 `Regression-windows-x64` 查看测试结果和报告。Windows 上可在运行日志的 **Show QTest logs** 步骤查看逐条 QTest 结果。
+
+## 试用包与正式发布
+
+推送到 `main`、提交 PR，或手动运行工作流并留空 `release_tag`，可获取保留 14 天的双平台试用产物（macOS ZIP／DMG，Windows ZIP／EXE）。推送 `vX.Y.Z` 标签，或在手动运行时将 `release_tag` 填为 `vX.Y.Z`，双平台构建通过后会**直接发布** Release，附 EXE、DMG 和 `SHA256SUMS.txt`。发布后仍需在 macOS 和 Windows 实机按下面的验收清单自测，尚未完成的项目记录为「未验证」，发现问题后修复并发新版本。
 
 验收覆盖：截图权限、窗口识别、不同缩放与多显示器、标注与中文输入、剪贴板粘贴和覆盖、安装升级卸载、开机启动，以及连续截图后的资源占用。Actions 的自动测试不替代真实桌面验收。
 
 每次构建还上传 `Regression-*` 证据包，包含自动测试结果和基于合成图像的视觉报告。报告检查箭头长度、方向和粗细、文字大小和字重，以及马赛克绘制顺序。另含紧凑工具栏、HSV、中文字稿、窄屏与错位多屏的合成界面截图。CI 使用固定版本 Noto Sans SC 测试字体，附来源、Git blob 校验、SHA-256 与许可证；字体不进入安装包。测试还覆盖 macOS 图像方向转换、缩放裁剪、滑块同步、已有文字样式修改、文字输入和剪贴板失败重试；它们不证明真实屏幕捕获、系统权限或各应用间粘贴已经通过。
 
 具体步骤和记录表见 [实机验收说明](docs/acceptance.md)。
+
+## 许可证
+
+bbben 有权授权的自有源码、原创文档和脚本采用 [MIT 许可证](LICENSE)。具体排除项见[授权范围](LICENSE_SCOPE.md)。Qt、MSVC 运行库和回归测试字体的来源与许可见 [第三方组件说明](THIRD_PARTY_NOTICES.md)。
